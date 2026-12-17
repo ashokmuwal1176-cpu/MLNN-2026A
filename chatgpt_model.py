@@ -1,7 +1,7 @@
 """MLNN 2026A. Run python chatgpt_model.py from the repository root.
 
 The default experiment uses NumPy. Each stage writes intermediate tables to
-a temporary folder. Only aggregate reports are retained in figures/.
+a temporary folder. Only aggregate PNG images are retained in figures/.
 """
 import sys
 import shutil
@@ -503,144 +503,7 @@ def explore(path):
         table.to_csv(out/(name+'.csv'))
         print(name,table.round(4).to_string())
 
-    # Standalone charts use SVG and HTML so no plotting package or web connection is needed.
-    def bars(series, colour):
-        rows = ''
-        for label,n in series.items():
-            pct = 100*n/len(d)
-            rows += f'<div class="bar"><b>{label}</b><div class="track"><div style="width:{pct}%;background:{colour}"></div></div><span>{n} ({pct:.1f}%)</span></div>'
-        return rows
-
-    def histogram(c):
-        x = d[c].dropna()
-        edges = np.arange(-.5,18.5) if c=='Pregnancies' else 16
-        freq,bins = np.histogram(x,bins=edges)
-        top = int(freq.max())
-        width = 288/len(freq)
-        svg = '<svg viewBox="0 0 350 164" role="img" aria-label="'+c+' histogram">'
-        for y,label in [(20,top),(126,0)]:
-            svg += f'<path d="M42 {y}h288" stroke="#cbd7de"/><text x="36" y="{y+4}" text-anchor="end">{label}</text>'
-        for i,n in enumerate(freq):
-            h = 106*int(n)/top
-            svg += f'<rect x="{42+i*width}" y="{126-h}" width="{width-1}" height="{h}" fill="#167e83"><title>{bins[i]:.3g} to {bins[i+1]:.3g} · {n} records</title></rect>'
-        for value,xpos,anchor in [(bins[0],42,'start'),(bins[-1],330,'end')]:
-            svg += f'<text x="{xpos}" y="148" text-anchor="{anchor}">{value:g}</text>'
-        mid = 42+288*(x.median()-bins[0])/(bins[-1]-bins[0])
-        svg += f'<path d="M{mid} 15V126" stroke="#c7491c" stroke-width="2" stroke-dasharray="4 2"/></svg>'
-        return f'<section><b>{c}</b> · n = {len(x)} · median {x.median():.4g}{svg}</section>'
-
-    def matrix(frame):
-        result = '<table><tr><th></th>'+''.join(f'<th>{c}</th>' for c in cols)+'</tr>'
-        for c,row in frame.iterrows():
-            result += f'<tr><th>{c}</th>'
-            for k,v in row.items():
-                rgb = '15,106,116' if v>=0 else '204,78,40'
-                ink = 'white' if abs(v)>.64 else '#102a40'
-                result += f'<td title="n = {pairs.loc[c,k]}" style="background:rgba({rgb},{abs(v)});color:{ink}">{v:.2f}</td>'
-            result += '</tr>'
-        return result+'</table>'
-
-    def table(frame):
-        return '<div class="scroll">'+frame.to_html(border=0,float_format=lambda v:f'{v:.3f}')+'</div>'
-
-    # Interpretation below is specific to the attached sample.
-    assert len(raw)==776 and counts.to_dict()=={0:500,1:268}
-    assert len(d.dropna())==300 and audit.Total.sum()==796
-    assert np.isclose(pearson.loc['Glucose','Outcome'],.5035,atol=.00006)
-    summary['count'] = summary['count'].astype(int)
-    html = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Diabetes outcome | Exploratory analysis</title>
-    <style>
-    body{font:16px/1.55 system-ui,sans-serif;color:#18364a;max-width:1060px;margin:4% auto;padding:0 3%}
-    h1,h2{line-height:1.2;letter-spacing:-.025em}h1{font-size:2.35em}h2{margin-top:2em;border-top:1px solid #bed0da;padding-top:.7em}
-    p{max-width:86ch}small{font-weight:bold;color:#126f73;letter-spacing:.12em}
-    .bar{display:grid;grid-template-columns:115px 1fr 115px;gap:12px;align-items:center;margin:8px 0;font-size:14px}
-    .track{background:#edf3f6}.track div{height:18px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(285px,1fr));gap:16px}
-    section{break-inside:avoid;font-size:14px;background:#f6f9fb;padding:12px}svg{width:100%;display:block;font-size:12px;fill:#345267}
-    .scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
-    td,th{padding:7px;text-align:right;border-bottom:1px solid #dae5eb}th:first-child{text-align:left}th{background:#eff5f7}
-    @media print{body{font-size:11pt}td,th{font-size:8pt;padding:3px}.grid{grid-template-columns:1fr 1fr}h2{break-after:avoid}table{break-inside:avoid}}
-    </style><body><small>MLNN &nbsp; / &nbsp; EXPLORATORY ANALYSIS &nbsp; / &nbsp; DATA SHEET</small>
-    <h1>Which measurements distinguish the two diabetes outcome groups?</h1>
-    <p>Glucose showed the clearest separation. Median glucose was <b>140.5 mg/dL</b> in the positive group and <b>107 mg/dL</b> in the negative group. The workbook suggests a diabetes outcome through its pedigree field, but gives no diagnostic definition or time horizon.</p>
-    <h2>1 &nbsp; Outcome balance</h2>
-    <p>Of 776 rows, the last eight exactly repeat earlier records. Keeping the first copy leaves 768 observations. The original 505 negative and 271 positive labels become the following counts.</p>"""
-    html += bars(counts.rename(index={0:'Negative (0)',1:'Positive (1)'}),'#235482')
-    html += """<p>The majority-class rule gets 65.1% correct while missing every positive. Compare Random Forest and XGBoost on identical stratified splits using balanced accuracy, positive recall and precision. No model has been fitted here.</p>
-    <h2>2 &nbsp; Which measurements are missing?</h2>
-    <p>Bars show the percentage of all 768 observations. The table separates explicit placeholders from assumed missing zeros and invalid values.</p>"""
-    html += bars(audit.Total.sort_values(ascending=False),'#ad512a')+table(audit)
-    html += """<p>Unit suffixes, decimal commas, quotes, whitespace and the word “zero” were standardised. Yes, true, Pos, Positive and 1 map to 1. No, false, Neg, Negative and 0 map to 0. Pressures of −999 and ages of −25 and 500 were set aside. Zero pregnancies were retained. Five other measurements use zero as a presumed missing code, an assumption tested in section 4.</p>
-    <p>Complete-case analysis would discard 468 records (60.9%). Each summary uses observed values only. For later modelling, estimate any imputation values inside each training fold and test whether missingness indicators help.</p>
-    <h2>3 &nbsp; Distributions of all eight predictors</h2>
-    <p>Vertical axes count records in each equal-width bin. The orange line marks the median. Each plot has its own scale. Pregnancy bins centre on whole counts.</p><div class="grid">"""
-    html += ''.join(histogram(c) for c in features)+'</div>'+table(summary)
-    html += """<p>Pregnancies is a count and age is recorded in whole years. The other six measures are quantitative, including the diabetes pedigree score. Glucose uses mg/dL, pressure mmHg, insulin mu U/ml and BMI kg/m². Skin thickness has no stated unit. The table reports sample standard deviations and quartiles.</p>
-    <p>Insulin and pedigree have long right tails. For insulin, the maximum of 846 pulls the mean above the median of 126. The middle half spans 76.5–193.75. Pressure is more symmetric. Unusual high values were retained because the sheet does not establish that they are errors.</p>
-    <h2>4 &nbsp; Correlations and sensitivity to zeros</h2>
-    <p>Teal indicates positive Pearson correlations and orange indicates negative ones. Stronger colours indicate larger absolute values. Hover over a cell to see its pairwise sample size.</p>"""
-    html += '<div class="scroll">'+matrix(pearson)+'</div>'+table(assoc)
-    html += """<p>With a binary outcome, Pearson’s r is the point-biserial correlation. Rank gives Spearman’s correlation using average ranks for ties. The sensitivity column keeps measurement zeros while still excluding invalid values and explicit missing markers. The two median columns use observed measurements after masking zeros.</p>
-    <p>Glucose leads under both zero rules and in the rank analysis. Insulin changes from 0.121 to 0.307 when zeros are excluded. Only 358 records contribute to the latter estimate, so differences in who has a measurement may explain part of the change. Skin thickness and BMI have the strongest predictor correlation (0.646). Shared information can complicate feature importance comparisons. These associations do not establish causality or out-of-sample performance.</p>
-    <details><summary>Pairwise observation counts</summary>"""+table(pairs)+"""</details>
-    <details><summary>Spearman correlation matrix</summary>"""+table(rank)+"""</details></body></html>"""
-    (out/'MLNN_EDA.html').write_text(html, encoding='utf-8')
-
-
-def report():
-    import sys
-    from pathlib import Path
-    import json
-    import pandas as pd
-
-    root=Path('results_numpy')
-    read=lambda name: pd.read_csv(root/(name+'.csv'),dtype={'split':str})
-    scores,selected,test=map(read,['search','selected','holdout'])
-    engine='NumPy implementations, including a custom exact-split XGBoost algorithm' if root.name=='results_numpy' else 'Scikit-learn forest and XGBoost package with NumPy baselines and ANN'
-    html="""<!doctype html><html lang="en"><meta charset="utf-8"><title>MLNN | Model development</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <style>body{color:#153247;font:16px/1.5 system-ui;margin:4% auto;padding:0 3%;max-width:1060px}
-    h1,h2{letter-spacing:-.025em}h2{border-top:2px solid #137a78;padding-top:14px}
-    p{max-width:85ch}small{color:#146a68;font-weight:bold;letter-spacing:1px}
-    table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
-    td,th{text-align:right;padding:7px;border-bottom:1px solid #d4e0ea}th{background:#eaf2f6}td:first-child,th:first-child{text-align:left}
-    .scroll{overflow:auto}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
-    section{background:#f3f7f9;padding:12px;break-inside:avoid}svg{width:100%;fill:#173850;font-size:12px}
-    @media print{body{font-size:10pt}td,th{font-size:8pt}h2{break-before:page}.grid{grid-template-columns:repeat(3,1fr)}}
-    </style><body><small>MLNN 2026A &nbsp; / &nbsp; MODEL DEVELOPMENT</small>
-    <h1>Predicting recorded diabetes outcomes</h1><p>"""+engine+""". The majority rule and logistic regression provide reference scores for the forest (RF), boosted trees (XGB) and neural network (ANN).</p>
-    <p>Five stratified folds select settings by mean balanced accuracy. SD describes variation across folds. The threshold is 0.50. All candidate searches finished before the script read either holdout. The two test sets overlap, so they cannot serve as independent replications.</p>"""
-    def table(df):
-        return '<div class="scroll">'+df.to_html(index=False,border=0,float_format=lambda v:f'{v:.4f}')+'</div>'
-    for split in ['80_20','70_30']:
-        chosen=selected[selected.split==split]
-        hold=test[test.split==split]
-        html+='<h2>'+split.replace('_',' / ')+' training and test split</h2><h3>Training-fold selection</h3>'
-        html+=table(chosen[['model','mean_ba','sd_ba','mean_loss','mean_auc','mean_recall']])
-        html+='<p>BA means balanced accuracy. Loss is binary log loss. Lower loss is better.</p><h3>Validation loss at candidate stopping points</h3><div class="grid">'
-        for r in chosen.itertuples():
-            if r.model in ['Logistic','Prior']:
-                continue
-            series=scores[(scores.split==split)&(scores.model==r.model)&(scores.params==r.params)].sort_values('step')
-            low,high=series.mean_loss.min()-.015,series.mean_loss.max()+.015
-            html+=f'<section><b>{r.model}</b> · '+('epochs' if r.model=='ANN' else 'trees')+'<svg viewBox="0 0 280 155">'
-            xy=[(30+220*(z.step-series.step.min())/(series.step.max()-series.step.min()),119-89*(z.mean_loss-low)/(high-low),z) for z in series.itertuples()]
-            html+='<polyline stroke="#137a78" stroke-width="2" fill="none" points="'+' '.join(f'{x},{y}' for x,y,z in xy)+'"/>'
-            for x,y,z in xy:
-                colour='#bd4d17' if z.step==r.step else '#137a78'
-                html+=f'<circle cx="{x}" cy="{y}" r="5" fill="{colour}"/><text text-anchor="middle" x="{x}" y="{y-10}">{z.mean_loss:.3f}</text><text text-anchor="middle" x="{x}" y="144">{z.step}</text>'
-            html+='</svg></section>'
-        html+='</div><p>Orange marks the selected step. The lines connect sampled values for the selected settings. Each panel has its own loss scale. Selection prioritises balanced accuracy, so the lowest loss may occur elsewhere.</p><h3>Holdout results</h3>'
-        html+=table(hold[['model','balanced_accuracy','accuracy','recall','specificity','precision','f1','auc','logloss']])
-        html+='<h3>Confusion counts</h3>'+table(hold[['model','tn','fp','fn','tp']])
-        html+='<h3>Selected settings</h3><ul>'
-        for r in chosen.itertuples():
-            if r.model=='Prior':continue
-            params=json.loads(r.params)
-            html+='<li><b>'+r.model+'</b> · '+', '.join(f'{k} = {v}' for k,v in params.items())+('' if r.model=='Logistic' else f', steps = {r.step}')+'</li>'
-        html+='</ul>'
-    (root/'Model_Results.html').write_text(html+'</body></html>',encoding='utf-8')
-
+    return d
 
 def evaluate():
     from pathlib import Path
@@ -726,6 +589,162 @@ def evaluate():
     Path('MLNN_Evaluation.html').write_text(html,encoding='utf-8')
     print(result.round(4).to_string(index=False))
 
+
+def export_images(figures, data):
+    """Draw the measured results and the separately identified Claude transcript values."""
+    from PIL import Image, ImageDraw, ImageFont
+    from functools import lru_cache
+    import re
+    from xml.etree import ElementTree as ET
+    figures.mkdir(exist_ok=True)
+    ink, teal, gold, pale = '#15334A','#007974','#A24B23','#E9F3F4'
+    @lru_cache(None)
+    def font(size,bold):
+        tag = ' Bold' if bold else ''
+        for path in ['/System/Library/Fonts/Supplemental/Arial'+tag+'.ttf',
+                     'arialbd.ttf' if bold else 'arial.ttf',
+                     'DejaVuSans-Bold.ttf' if bold else 'DejaVuSans.ttf']:
+            try:
+                return ImageFont.truetype(path,size)
+            except OSError:
+                pass
+        return ImageFont.load_default(size=size)
+    def txt(x,y,s,size=26,b=False,color=ink,anchor='lm',limit=1800):
+        while size>12 and draw.textlength(str(s),font=font(size,b))>limit:
+            size-=1
+        draw.text((x,y),str(s),fill=color,font=font(size,b),anchor=anchor)
+    def begin(name,title,subtitle,h):
+        nonlocal image,draw
+        image=Image.new('RGB',(1800,h),'white')
+        draw=ImageDraw.Draw(image)
+        draw.rectangle((0,0,1800,10),teal)
+        txt(60,56,'MLNN 2026A    /    '+name.upper(),23,True,teal)
+        txt(60,118,title,48,True)
+        txt(60,176,subtitle,26,False,ink,limit=1680)
+    def save(name):
+        image.save(figures/(name+'.png'),optimize=True)
+    def table(y,cols,rows,heat=False):
+        widths=[285]+[(1680-285)/(len(cols)-1)]*(len(cols)-1)
+        for i,row in enumerate([cols]+rows):
+            x=60
+            for j,(v,w) in enumerate(zip(row,widths)):
+                bg=ink if i==0 else (pale if i%2 else '#F8FAFC')
+                fg='white' if not i else ink
+                if heat and i and j:
+                    a=float(v)
+                    bg=tuple(int(250+(c-250)*abs(a)) for c in ((0,111,108) if a>=0 else (175,73,30)))
+                    if abs(a)>.65:fg='white'
+                draw.rectangle((x,y,x+w-1,y+58),bg)
+                txt(x+15 if not j else x+w/2,y+30,v,25,not i or not j,fg,'lm' if not j else 'mm',w-16)
+                x+=w
+            y+=60
+        return y
+    image=draw=None
+    scores=pd.read_csv('Evaluation_Metrics.csv')
+    selected=pd.read_csv('results_numpy/selected.csv')
+    search=pd.read_csv('results_numpy/search.csv')
+    def eda(n):return pd.read_csv('eda_output/'+n+'.csv',index_col=0)
+    missing=eda('missing')
+    begin('01   /   Data quality','Outcome balance and missing measurements','After removing eight repeated rows, 768 records remained.',1050)
+    for i,(label,val) in enumerate([('Negative',int((data.Outcome==0).sum())),('Positive',int((data.Outcome==1).sum()))]+list(missing.Total.sort_values(ascending=False).items())):
+        y=247+i*72+(60 if i>1 else 0)
+        if i==2:txt(60,y-65,'Missing or invalid values after recoding',29,True)
+        txt(60,y,label,27,True)
+        draw.rectangle((330,y-17,1440,y+17),pale)
+        if val:draw.rectangle((330,y-17,330+1110*val/len(data),y+17),gold if i==1 else teal)
+        txt(1730,y,f'{int(val)}   ({100*val/len(data):.2f}%)',27,True,ink,'rm')
+    save('01_Outcome_and_missingness')
+    begin('02   /   Distributions','Observed predictor values','Bar height shows frequency. The orange line marks the median. Missing observations are excluded.',1490)
+    for i,c in enumerate(missing.index):
+        a=data[c].dropna()
+        freq,edges=np.histogram(a,bins=np.arange(-.5,a.max()+1.5) if i==0 else 16)
+        x,y=62+850*(i%2),240+310*(i//2)
+        txt(x,y,c,29,True);txt(x+780,y,f'n = {len(a)}     •     median {a.median():g}',24,False,teal,'rm')
+        draw.line((x,y+234,x+780,y+234),ink,2)
+        for k,v in enumerate(freq):
+            if v:draw.rectangle((x+k*780/len(freq),y+232-178*v/max(freq),x+(k+1)*780/len(freq)-4,y+232),teal)
+        m=x+780*(a.median()-edges[0])/(edges[-1]-edges[0])
+        draw.line((m,y+40,m,y+234),'#E06A2C',5)
+        txt(x,y+260,f'{edges[0]:g}',23);txt(x+780,y+260,f'{edges[-1]:g}',23,False,ink,'rm')
+        txt(x+780,y+65,f'Peak count {max(freq)}',21,False,ink,'rm')
+    save('02_Distributions')
+    for num,key,title,note in [
+        ('03','missing','Missing data audit','Markers, masked zeros and invalid values are counted separately. Percentages use all 768 records.'),
+        ('04','summary','Descriptive statistics','Statistics use observed values after cleaning, before imputation. SD is the sample standard deviation.'),
+        ('05','pearson','Pearson correlations','Darker teal indicates a stronger positive association. Orange indicates a negative association.'),
+        ('06','spearman','Spearman correlations','Ranks were calculated separately for each pair of observed variables.'),
+        ('07','pair_counts','Pairwise observation counts','Each cell counts the rows with both measurements available.'),
+        ('08','associations','Associations with the outcome','The last two columns give observed medians for outcome classes 0 and 1.')]:
+        a=eda(key)
+        begin(num+'   /   Exploration',title,note,330+60*len(a))
+        cols=[{'std':'SD','count':'Count','skew':'Skew','mean':'Mean','min':'Min','max':'Max','50%':'Median'}.get(c,c) for c in a.columns]
+        table(220,['Variable']+cols,[[idx]+[str(int(v)) if key=='pair_counts' or name in ['count','n','Markers','Zeros masked','Invalid','Total'] else f'{v:.3f}' for name,v in row.items()] for idx,row in a.iterrows()],key in ['pearson','spearman'])
+        save(num+'_'+key)
+    names={'Prior':'Majority','Logistic':'Logistic','RF':'Random Forest','XGB':'Custom boosting','ANN':'Neural network'}
+    splits=['80_20','70_30']
+    def split_tables(num,title,subtitle,columns,keys,df,counts=False):
+        begin(num+'   /   ChatGPT',title,subtitle,1140)
+        for i,s in enumerate(splits):
+            y=245+i*455
+            txt(60,y,s.replace('_',' / ')+'    •    training / test split',28,True,teal)
+            frame=df[df.split==s].set_index('model')
+            table(y+40,['Model']+columns,[[label]+[str(int(frame.loc[m,k])) if counts else f'{frame.loc[m,k]:.4f}' for k in keys] for m,label in names.items()])
+        save(num+'_'+title.replace(' ','_'))
+    split_tables('09','Cross-validation','Selected configurations across five stratified training folds. BA denotes balanced accuracy.',['Mean BA','SD of BA','Log loss','ROC-AUC','Recall'],['mean_ba','sd_ba','mean_loss','mean_auc','mean_recall'],selected)
+    split_tables('10','Holdout metrics','NumPy implementation. AP denotes average precision. The classification threshold was 0.50.',['Balanced acc.','Accuracy','Recall','Specificity','Precision','F1','ROC-AUC','AP','Log loss'],['balanced_accuracy','accuracy','recall','specificity','precision','f1','auc','average_precision','logloss'],scores)
+    split_tables('11','Confusion counts','The positive class is outcome 1. There were 154 test records in the first split and 231 in the second.',['True negatives','False positives','False negatives','True positives'],['tn','fp','fn','tp'],scores,True)
+    split_tables('12','Generalisation and timing','Balanced accuracy by partition. Median fit and training-score time excludes tuning and file access.',['Training BA','Validation BA','Test BA','Time (ms)'],['train_BA','CV_BA','balanced_accuracy','median_fit_and_train_score_ms'],scores)
+    split_tables('13','Paired uncertainty','95% bootstrap intervals for the forest’s balanced accuracy minus each model’s score, conditional on test predictions.',['Lower limit','Upper limit'],['RF_minus_model_low','RF_minus_model_high'],scores)
+    begin('14   /   ChatGPT','Validation log loss','Five-fold means at candidate stopping points for the chosen settings. Each panel has its own scale.',1200)
+    for i,s in enumerate(splits):
+        for j,m in enumerate(['RF','XGB','ANN']):
+            x,y=62+570*j,252+470*i
+            txt(x,y,names[m]+'   /   '+s.replace('_','–'),27,True)
+            row=selected[(selected.split==s)&(selected.model==m)].iloc[0]
+            a=search[(search.split==s)&(search.model==m)&(search.params==row.params)].sort_values('step')
+            pts=[]
+            for k,r in enumerate(a.itertuples()):
+                u=x+60+390*k/(len(a)-1)
+                v=y+290-190*(r.mean_loss-a.mean_loss.min())/max(1e-8,a.mean_loss.max()-a.mean_loss.min())
+                pts.append((u,v))
+                txt(u,v-35,f'{r.mean_loss:.4f}',23,True,ink,'mm')
+                txt(u,y+350,int(r.step),24,False,ink,'mm')
+            draw.line(pts,teal,5)
+            for u,v in pts:draw.ellipse((u-9,v-9,u+9,v+9),teal)
+            txt(x+253,y+400,{'RF':'Trees','ANN':'Epochs','XGB':'Boosting rounds'}[m],23,True,teal,'mm')
+    save('14_Validation_loss')
+    begin('15   /   ChatGPT','ROC and precision–recall curves','Each panel uses held-out probabilities. Both test sets include some of the same records.',1730)
+    colors=['#777777','#bd4b22','#1864a0','#147d69','#8254a3']
+    for k,(name,col) in enumerate(zip(names.values(),colors)):
+        x=65+k*340
+        draw.line((x,240,x+45,240),col,7);txt(x+56,240,name,24,True)
+    for k,svg in enumerate(re.findall(r'<svg.*?</svg>',Path('MLNN_Evaluation.html').read_text(),re.S)):
+        x,y=150+(k%2)*850,410+(k//2)*700
+        txt(x-80,y-85,splits[k//2].replace('_',' / ')+('     Precision–recall' if k%2 else '     ROC'),31,True)
+        txt(x,y-34,'Precision' if k%2 else 'True positive rate',23,True,teal)
+        for t in np.arange(6)/5:
+            u=x+680*t;v=y+490*(1-t)
+            draw.line((u,y,u,y+490),'#D2E1E6',2);draw.line((x,v,x+680,v),'#D2E1E6',2)
+            txt(u,y+524,f'{t:.1f}',22,False,ink,'mm');txt(x-15,v,f'{t:.1f}',22,False,ink,'rm')
+        for line in ET.fromstring(svg).findall('polyline'):
+            coords=[tuple(map(float,p.split(','))) for p in line.get('points').split()]
+            draw.line([(x+680*(u-55)/300,y+490*(v-35)/250) for u,v in coords],line.get('stroke'),4)
+        txt(x+340,y+570,'Recall' if k%2 else 'False positive rate',24,True,ink,'mm')
+    save('15_ROC_and_PR')
+    # Claude scores transcribed from the five-prompt chat. These are not outputs of this run.
+    reported=[('80/20','Logistic',.796,.722,.650),('80/20','Random Forest',.804,.778,.672),
+              ('80/20','XGBoost',.811,.741,.640),('70/30','Logistic',.824,.704,.675),
+              ('70/30','Random Forest',.826,.741,.674),('70/30','XGBoost',.829,.704,.648)]
+    begin('16   /   Model comparison','ChatGPT and Claude holdout results','These workflows used different tuning criteria and may have different test records. Compare models within each workflow.',1370)
+    for i,title in enumerate(['ChatGPT   /   Reproduced on the original workbook','Claude   /   Reported in the five-prompt chat, independently unverified']):
+        y=254+i*535
+        txt(60,y,title,30,True,gold if i else teal)
+        rows=reported if i else [(s.replace('_','/'),names[r.model],r.auc,r.recall,r.f1) for s in splits for r in scores[scores.split==s].itertuples() if r.model in ['Logistic','RF','XGB']]
+        table(y+43,['Train / test','Model','ROC-AUC','Recall','F1'],[[s,m,f'{a:.3f}',f'{b:.3f}',f'{c:.3f}'] for s,m,a,b,c in rows])
+    txt(60,1303,'ChatGPT used custom NumPy boosting. Claude reported using the XGBoost package.',26,True)
+    save('16_ChatGPT_and_Claude')
+
+
 def main():
     root = Path(__file__).resolve().parent
     workbook = (Path(sys.argv[1]) if len(sys.argv) > 1 else
@@ -733,14 +752,11 @@ def main():
     figures = root / 'figures'
     figures.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as temp, chdir(temp):
-        explore(workbook)
+        data = explore(workbook)
         prepare_splits(workbook)
         fit_models()
-        report()
         evaluate()
-        for filename in ['eda_output/MLNN_EDA.html', 'results_numpy/Model_Results.html',
-                         'MLNN_Evaluation.html']:
-            shutil.copyfile(filename, figures / Path(filename).name)
+        export_images(figures, data)
 
 
 if __name__ == '__main__':
